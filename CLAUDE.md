@@ -159,6 +159,18 @@ cd backend && npm test             # uses the database in .env
 cd frontend && npm test
 ```
 
+### Test on a real phone (the dev branch)
+
+- Push to `dev`: `.github/workflows/dev.yml` runs both test suites, then publishes an EAS Update to the `preview`
+  channel. The installed preview APK gets it after you fully close and reopen it, up to twice.
+- A new APK is needed only when native parts change (a native library, most `app.json` fields). Bump `version` in
+  `frontend/app.json` first, so the old APK stops receiving updates it can't run. Then press "Run workflow" on GitHub, or
+  run `eas build --profile preview -p android` in `frontend/`, and install from the link on expo.dev.
+- The APK finds the API through `EXPO_PUBLIC_API_URL` (EAS environment "preview", must be https and end in `/api`).
+  Without it, the app looks for the API on the computer that ran Expo, so it only works on the same Wi-Fi.
+- GitHub needs one secret, `EXPO_TOKEN` (a robot token from expo.dev). The API is not deployed anywhere yet; AWS EC2 is
+  the chosen host.
+
 ## Where we are (17 December 2026)
 
 **Works:** sign-up and sign-in, onboarding area, Global map with photo pins and the sentence, spot sheet, walking
