@@ -12,25 +12,32 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9 -]{6,18}$/;
 
 // shortcut: in-memory, per-process counts; use a shared store (e.g. Redis) when running more than one server instance.
-const authLimiter = rateLimit({
+const limiter = (limit) => rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: (req, res, next) => next(new HttpError(429, 'Too many attempts, please try again in 15 minutes')),
 });
+const authLimiter = limiter(10);
+const emailCheckLimiter = limiter(30); // separate, so typing an email never uses up sign-up attempts
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
+function parseEmail(value) {
+  const email = text(value).toLowerCase();
+  if (email.length > 254 || !EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
+  return email;
+}
+
 function validateSignup(body) {
   const fullName = text(body.fullName);
-  const email = text(body.email).toLowerCase();
-  const phone = text(body.phone) || null;
+  const phone = text(body.phone);
   const { password } = body;
 
   if (!fullName || fullName.length > 100) throw new HttpError(400, 'Full name is required (up to 100 characters)');
-  if (email.length > 254 || !EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
-  if (phone && !PHONE_RE.test(phone)) throw new HttpError(400, 'Enter a valid phone number');
+  const email = parseEmail(body.email);
+  if (!PHONE_RE.test(phone)) throw new HttpError(400, 'Enter a valid phone number');
   // Length over complexity rules (NIST 800-63B). bcrypt ignores everything past 72 bytes, so cap it there.
   if (typeof password !== 'string' || password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
   if (Buffer.byteLength(password) > 72) throw new HttpError(400, 'Password is too long (72 bytes max)');
@@ -39,6 +46,12 @@ function validateSignup(body) {
 }
 
 const router = Router();
+
+// Lets the sign-up form say an email is used before it is sent. Sign-up's 409 already reveals the same thing.
+// POST keeps emails out of URLs and logs; the limit stops anyone testing a long list of them.
+router.post('/check-email', emailCheckLimiter, async (req, res) => {
+  res.json({ taken: Boolean(await findUserByEmailWithHash(parseEmail(req.body?.email))) });
+});
 
 router.post('/signup', authLimiter, async (req, res) => {
   const { password, ...details } = validateSignup(req.body ?? {});

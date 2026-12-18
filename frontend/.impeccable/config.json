@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-12-14T11:15:48.044Z",
+        "reason": "Claude: same brand font, lowercase in the map page CSS"
+      }
+    ]
+  }
+}

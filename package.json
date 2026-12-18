@@ -1,0 +1,11 @@
+{
+  "name": "findit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "findit": "node findit.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

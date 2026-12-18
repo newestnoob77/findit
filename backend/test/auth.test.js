@@ -9,6 +9,7 @@ await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://localhost:${server.address().port}/api`;
 const email = `test-${Date.now()}@example.com`;
 const password = 'correct horse battery';
+const phone = '98765 43210';
 
 after(async () => {
   await pool.query('DELETE FROM users WHERE email = $1', [email]);
@@ -27,10 +28,12 @@ async function call(path, { body, raw, cookie, method = body || raw ? 'POST' : '
 }
 
 test('sign-up validates input and never accepts a role', async () => {
-  assert.equal((await call('/auth/signup', { body: { fullName: 'T', email, password: 'short' } })).status, 400);
-  assert.equal((await call('/auth/signup', { body: { fullName: 'T', email: 'nope', password } })).status, 400);
+  assert.equal((await call('/auth/signup', { body: { fullName: 'T', email, phone, password: 'short' } })).status, 400);
+  assert.equal((await call('/auth/signup', { body: { fullName: 'T', email: 'nope', phone, password } })).status, 400);
+  assert.deepEqual((await call('/auth/signup', { body: { fullName: 'T', email, password } })).body, { error: 'Enter a valid phone number' });
+  assert.deepEqual((await call('/auth/check-email', { body: { email } })).body, { taken: false });
 
-  const res = await call('/auth/signup', { body: { fullName: ' Test User ', email: email.toUpperCase(), password, role: 'admin' } });
+  const res = await call('/auth/signup', { body: { fullName: ' Test User ', email: email.toUpperCase(), phone, password, role: 'admin' } });
   assert.equal(res.status, 201);
   assert.deepEqual(
     { fullName: res.body.user.fullName, email: res.body.user.email, role: res.body.user.role },
@@ -40,8 +43,19 @@ test('sign-up validates input and never accepts a role', async () => {
   assert.match(res.setCookie, /HttpOnly/);
   assert.match(res.setCookie, /SameSite=Strict/);
 
-  const dup = await call('/auth/signup', { body: { fullName: 'Again', email, password } });
+  const dup = await call('/auth/signup', { body: { fullName: 'Again', email, phone, password } });
   assert.equal(dup.status, 409);
+});
+
+test('check-email finds a used email in any case, and stops someone testing a long list', async () => {
+  assert.deepEqual((await call('/auth/check-email', { body: { email: ` ${email.toUpperCase()} ` } })).body, { taken: true });
+  assert.equal((await call('/auth/check-email', { body: { email: 'nope' } })).status, 400);
+  assert.equal((await call('/auth/check-email', { method: 'POST' })).status, 400);
+
+  let status;
+  for (let i = 0; i < 30 && status !== 429; i++) ({ status } = await call('/auth/check-email', { body: { email: 'nope' } }));
+  assert.equal(status, 429);
+  assert.equal((await call('/auth/signin', { body: { email, password } })).status, 200); // checks don't use up sign-in attempts
 });
 
 test('sign-in does not reveal whether an email exists', async () => {
@@ -72,4 +86,8 @@ test('error handler returns JSON for bad input and unknown routes', async () => 
   assert.equal(badJson.status, 400);
   assert.ok(badJson.body.error);
   assert.deepEqual((await call('/nope')).body, { error: 'Not found' });
+});
+
+test('a dropped idle database connection does not crash the server', () => {
+  assert.doesNotThrow(() => pool.emit('error', new Error('Connection terminated (test)')));
 });
