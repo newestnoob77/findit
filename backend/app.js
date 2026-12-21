@@ -12,6 +12,8 @@ import { notFound, errorHandler } from './middleware/error.js';
 import { authenticate } from './middleware/auth.js';
 
 export const app = express();
+// One proxy sits in front (Caddy on the server, cloudflared for tunnels): trust it, so rate limits see each phone's IP.
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL ?? false, credentials: true })); // unset CLIENT_URL = no cross-origin access

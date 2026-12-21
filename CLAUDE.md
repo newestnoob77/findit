@@ -168,10 +168,21 @@ cd frontend && npm test
   run `eas build --profile preview -p android` in `frontend/`, and install from the link on expo.dev.
 - The APK finds the API through `EXPO_PUBLIC_API_URL` (EAS environment "preview", must be https and end in `/api`).
   Without it, the app looks for the API on the computer that ran Expo, so it only works on the same Wi-Fi.
-- GitHub needs one secret, `EXPO_TOKEN` (a robot token from expo.dev). The API is not deployed anywhere yet; AWS EC2 is
-  the chosen host.
+- GitHub needs one secret, `EXPO_TOKEN` (a robot token from expo.dev).
+- The API runs on AWS EC2 in Sydney (`ap-southeast-2`, the only region the AWS free plan allows) at
+  `https://52-62-18-113.sslip.io/api`, next to the Neon database, also in Sydney (moved 20 December 2026). On the server:
+  the code in `~/findit/backend` with its own `.env`, the `findit-api` systemd service (`journalctl -u findit-api -f` for
+  its log), and Caddy in front for https. Only ports 22, 80 and 443 are open; 5000 must stay closed. It is deployed by
+  hand for now, and the laptop and the server share the one database.
+- Log in from PowerShell: `ssh -i "$env:USERPROFILE\.ssh\findit-ec2.pem" ubuntu@52.62.18.113`. SSH lets in only the
+  owner's home IP: if it hangs, set the SSH rule in the EC2 security group to "My IP" again.
+- Deploy by hand (until the pipeline does it): pack `backend/` without `node_modules`, `.env` and `uploads`, copy it with
+  `scp`, unpack it over `~/findit/backend`, then `npm ci --omit=dev` and `sudo systemctl restart findit-api`. Never copy
+  over the server's `.env` (its own JWT secret) or `uploads/` (photos people added on the server).
+- The AWS free plan ends on 15 June 2027. AWS then closes the account unless it is upgraded to a paid plan, and the
+  server and the photos on its disk go with it. Decide before then.
 
-## Where we are (17 December 2026)
+## Where we are (20 December 2026)
 
 **Works:** sign-up and sign-in, onboarding area, Global map with photo pins and the sentence, spot sheet, walking
 directions, adding a find with a photo, a price and a spot chosen on the map, first-find credit, titles, leaderboard,
@@ -182,8 +193,22 @@ search, events. My map shows only the places you found first until memories are 
 **Not tested on a real phone:** the sentence, the spot sheet, choosing a spot, the tab bar and the Discoveries tab.
 
 **Removed on 17 December 2026:** the fog, explored %, the "something's here" hints and the walking trail. findit no longer
-saves where people walk. The old trail is still in the database (`explored_cells`, and `walked_m` and `area_km` on `users`)
-until the owner agrees to delete it.
+saves where people walk. The old trail went with the Ohio database (deleted 20 December 2026); the schema no longer has it.
+
+**Deployment (20 December 2026):** the API is live on EC2, and the preview APK was pointed at it by an EAS Update
+published from the laptop. The Sydney database started fresh with the sample data only: the 11 accounts and 13 places in
+the old Ohio database were deleted with it. The owner is learning CI/CD through this, for DevOps-type work, so teach the
+idea behind each step and let them write and run what they can.
+- Not done yet: `dev` is only on the laptop, so `dev.yml` has never run on GitHub. Whether the `EXPO_TOKEN` secret is saved
+  in GitHub is not confirmed. There is no job that deploys the API, so the server runs the 20 December code.
+- Suggested next (part 4): push `dev` and read the first run; break a test on purpose and watch the update stop; change CI's
+  `postgres:17` to 18 to match Neon; the owner writes a `deploy-api` job (test, deploy to EC2, check `/api/health`, then
+  update the app) with Claude reviewing; break a deploy on purpose and roll back. Open choice: how GitHub reaches the
+  server while SSH is limited to one IP (a short-lived SSH rule through AWS OIDC, or AWS Systems Manager). No stored AWS
+  keys either way.
+- Then (part 5): EC2 CPU credits from Unlimited to Standard, automatic disk snapshots for the photos.
+- Loose ends: a stray untracked `app.json` at the repo root, whether to retire the `app-design` branch (`dev` has all of
+  it), and whether `com.inloops.findit` stays the Android package name (it is hard to change after Google Play).
 
 **Suggested next (not agreed yet):**
 1. Put the three real places above on the map. They need real photos from the owner.
@@ -191,8 +216,10 @@ until the owner agrees to delete it.
 3. Report, block and delete account. Needed for the App Store; the owner wants policies left for later.
 
 **Later:** things people offer (rentals, artists), the other three moods, hunts and routes, keeping the Global map
-uncluttered.
+uncluttered. Raised on 20 December 2026: guides made for a friend, private or public as the maker chooses, and creators'
+own maps with stats on views and sales.
 
 **Open questions for the owner:**
 - How does someone allow a person to see their memories? (The owner has a plan to explain.)
 - What should happen when someone posts a fake or wrong place?
+- 38 more from the 20 December call, about guides, creators, clutter, money and risks: `docs/questions.md`.

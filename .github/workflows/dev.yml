@@ -19,7 +19,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
+        ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready
           --health-interval 5s
@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: '*/package-lock.json'
+          cache-dependency-path: "*/package-lock.json"
       - name: Backend tests
         working-directory: backend
         run: npm ci && npm run db:init && npm test
